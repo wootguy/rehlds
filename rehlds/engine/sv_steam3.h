@@ -146,6 +146,7 @@ void Steam_NotifyOfLevelChange();
 void Steam_Shutdown();
 void Steam_Activate();
 void Steam_RunFrame();
+void Steam_Relogin_f();
 void Steam_SetCVar(const char *pchKey, const char *pchValue);
 void Steam_ClientRunFrame();
 void Steam_InitClient();

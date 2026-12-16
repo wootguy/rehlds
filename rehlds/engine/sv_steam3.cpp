@@ -764,10 +764,81 @@ void Steam_Activate()
 	Steam3Server()->Activate();
 }
 
+// Time at which steam_relogin should log back on after logging off (0 = nothing pending)
+static double s_fPendingSteamLogOnTime = 0;
+
+static void Steam_LogOnAgain()
+{
+	s_fPendingSteamLogOnTime = 0;
+	Con_Printf("Logging on to Steam servers...\n");
+	CRehldsPlatformHolder::get()->SteamGameServer()->LogOnAnonymous();
+
+	if (!gfNoMasterServer && g_psvs.maxclients > 1)
+	{
+		CRehldsPlatformHolder::get()->SteamGameServer()->EnableHeartbeats(true);
+		Steam3Server()->NotifyOfLevelChange(true);
+	}
+}
+
+// Logs the game server back on to Steam, for when it fails to recover from a Steam outage
+// and disappears from the server browser. Without "force", does nothing if Steam still
+// reports the server as logged on (logging off may drop connected players' Steam auth).
+void Steam_Relogin_f()
+{
+	if (!Steam3Server() || !Steam3Server()->BLoggedOn())
+	{
+		Con_Printf("Steam is not initialized yet (no map has been loaded).\n");
+		return;
+	}
+
+	if (Steam3Server()->BLanOnly())
+	{
+		Con_Printf("Server is in LAN mode (sv_lan 1); not logging on to Steam.\n");
+		return;
+	}
+
+	if (s_fPendingSteamLogOnTime > 0)
+	{
+		Con_Printf("A Steam re-login is already in progress.\n");
+		return;
+	}
+
+	ISteamGameServer* gs = CRehldsPlatformHolder::get()->SteamGameServer();
+	bool bLoggedOn = gs->BLoggedOn();
+	bool bForce = Cmd_Argc() > 1 && !Q_stricmp(Cmd_Argv(1), "force");
+
+	Con_Printf("Steam status: %s, secure: %s, SteamID: %llu\n",
+		bLoggedOn ? "logged on" : "NOT logged on",
+		gs->BSecure() ? "yes" : "no",
+		(unsigned long long)gs->GetSteamID().ConvertToUint64());
+
+	if (bLoggedOn)
+	{
+		if (!bForce)
+		{
+			Con_Printf("Already logged on. Use \"heartbeat\" to re-announce the server to the master server,\n"
+				"or \"steam_relogin force\" to log off and back on (may drop players' Steam auth).\n");
+			return;
+		}
+
+		Con_Printf("Logging off from Steam servers...\n");
+		gs->EnableHeartbeats(false);
+		gs->LogOff();
+		// give steamclient a moment to finish logging off before logging on again
+		s_fPendingSteamLogOnTime = Sys_FloatTime() + 2.0;
+		return;
+	}
+
+	Steam_LogOnAgain();
+}
+
 void Steam_RunFrame()
 {
 	if (Steam3Server())
 	{
+		if (s_fPendingSteamLogOnTime > 0 && Sys_FloatTime() >= s_fPendingSteamLogOnTime)
+			Steam_LogOnAgain();
+
 		Steam3Server()->RunFrame();
 	}
 }

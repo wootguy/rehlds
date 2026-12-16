@@ -3289,6 +3289,7 @@ void Host_InitCommands(void)
 	Cmd_AddCommand("interp", Host_Interp_f);
 	Cmd_AddCommand("setmaster", Master_SetMaster_f);
 	Cmd_AddCommand("heartbeat", Master_Heartbeat_f);
+	Cmd_AddCommand("steam_relogin", Steam_Relogin_f);
 
 #ifdef REHLDS_FIXES
 	Cmd_AddCommand("rescount", Host_ResourcesCount_f);
