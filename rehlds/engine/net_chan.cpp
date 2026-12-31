@@ -910,6 +910,7 @@ void Netchan_FragSend(netchan_t *chan)
 		{
 			if (!Netchan_CreateFileFragments_(true, chan, wait->fragbufs->filename))
 			{
+				Netchan_ClearFragbufs(&wait->fragbufs);
 				Mem_Free(wait);
 
 				continue;
@@ -930,6 +931,8 @@ void Netchan_FragSend(netchan_t *chan)
 
 			chan->waitlist[i] = oldWait->next;
 
+			// FIXED: The placeholder's buffer wasn't freed, so each file a client asked for used up some memory
+			Netchan_ClearFragbufs(&oldWait->fragbufs);
 			Mem_Free(oldWait);
 		}
 #endif // REHLDS_FIXES
@@ -1340,6 +1343,9 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 	int pos;
 	fragbufwaiting_t *wait;
 	int uncompressed_size;
+#ifdef REHLDS_FIXES
+	fragbuf_t *tail = nullptr;
+#endif
 
 	bufferid = 1;
 	firstfragment = TRUE;
@@ -1348,7 +1354,11 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 
 	Q_snprintf(compressedfilename, sizeof compressedfilename, "%s.ztmp", filename);
 	compressedFileTime = FS_GetFileTime(compressedfilename);
-	if (compressedFileTime >= FS_GetFileTime(filename) && (hfile = FS_Open(compressedfilename, "rb")))
+	if (compressedFileTime >= FS_GetFileTime(filename)
+#ifdef REHLDS_FIXES
+		&& FS_FileSize(compressedfilename) > 0 // empty if the file couldn't be compressed
+#endif
+		&& (hfile = FS_Open(compressedfilename, "rb")))
 	{
 		filesize = FS_Size(hfile);
 		FS_Close(hfile);
@@ -1385,7 +1395,16 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 		}
 
 		uncompressed_size = filesize;
+#ifdef REHLDS_FIXES
+		// FIXED: A file that doesn't get smaller, or whose compressed copy can't be saved (its folder may only exist
+		// in valve_downloads), was compressed again for every request, which freezes the server if it's big. Those
+		// are sent as they are instead. An empty compressed file marks ones that don't get smaller.
+		FileHandle_t destFile = nullptr;
+		if (sv_filetransfercompression.value != 0.0 && compressedFileTime < FS_GetFileTime(filename)
+			&& (destFile = FS_Open(compressedfilename, "wb")))
+#else
 		if (sv_filetransfercompression.value != 0.0)
+#endif
 		{
 			unsigned char* uncompressed = (unsigned char*)Mem_Malloc(filesize);
 			unsigned char* compressed = (unsigned char*)Mem_Malloc(filesize);
@@ -1393,8 +1412,10 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 			FS_Read(uncompressed, filesize, 1, hfile);
 			if (BZ_OK == BZ2_bzBuffToBuffCompress((char*)compressed, &compressedSize, (char*)uncompressed, filesize, 9, 0, 30))
 			{
+#ifndef REHLDS_FIXES
 				FileHandle_t destFile = FS_Open(compressedfilename, "wb");
 				if (destFile)
+#endif
 				{
 					Con_DPrintf("Creating compressed version of file %s (%d -> %d)\n", filename, filesize, compressedSize);
 					FS_Write(compressed, compressedSize, 1, destFile);
@@ -1403,6 +1424,12 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 					bCompressed = TRUE;
 				}
 			}
+#ifdef REHLDS_FIXES
+			else
+			{
+				FS_Close(destFile); // left empty
+			}
+#endif
 			Mem_Free(uncompressed);
 			Mem_Free(compressed);
 		}
@@ -1461,7 +1488,22 @@ int Netchan_CreateFileFragments_(qboolean server, netchan_t *chan, const char *f
 		pos += send;
 		remaining -= send;
 
+#ifdef REHLDS_FIXES
+		// FIXED: Netchan_AddFragbufToTail finds the end of the list again for each fragment, and a big file has
+		// thousands, so asking for one froze the server
+		if (tail)
+		{
+			tail->next = buf;
+			wait->fragbufcount++;
+		}
+		else
+		{
+			Netchan_AddFragbufToTail(wait, buf);
+		}
+		tail = buf;
+#else
 		Netchan_AddFragbufToTail(wait, buf);
+#endif
 	}
 
 	if (!chan->waitlist[FRAG_FILE_STREAM])
