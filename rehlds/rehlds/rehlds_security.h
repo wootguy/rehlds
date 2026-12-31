@@ -75,6 +75,25 @@ private:
 	double m_LastSpendTime[MAX_CLIENTS];
 };
 
+// Like CClientBudget, but for addresses instead of players. Only use it for addresses that can't be forged
+// (ones that sent the right challenge), or anyone could use up someone else's.
+class CAddressBudget {
+public:
+	CAddressBudget();
+	// Returns false if the address sent too much
+	bool Spend(const netadr_t &adr, float amount, float perSecond, float maxSaved);
+
+private:
+	struct address_t {
+		byte ip[4];
+		float spent;
+		double lastSpendTime; // 0 = unused
+	};
+	address_t m_Addresses[256];
+};
+
+extern CAddressBudget g_ConnectBudget;
+
 extern CClientBudget g_ResourceListBudget;
 extern CClientBudget g_VoiceDataBudget;
 extern CClientBudget g_NewConnectionBudget;

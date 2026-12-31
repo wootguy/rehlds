@@ -2598,6 +2598,17 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 	if (!SV_CheckChallenge(&adr, Q_atoi(Cmd_Argv(2))))
 		return;
 
+#ifdef REHLDS_FIXES
+	// All players are told when a client drops, in the buffer that gets them dropped if it's full. By connecting and
+	// dropping over and over, someone who never joins could disconnect everyone. Checked before anything is done to
+	// a client that's reconnecting, so that they keep their slot.
+	if (!g_ConnectBudget.Spend(adr, 1.0f, 0.5f, 10.0f))
+	{
+		SV_RejectConnection(&adr, "You're connecting too often. Wait a few seconds.\n");
+		return;
+	}
+#endif
+
 	Q_memset(szRawCertificate, 0, sizeof(szRawCertificate));
 	s = Cmd_Argv(3);
 	if (!Info_IsValid(s))
@@ -8795,6 +8806,9 @@ void SV_Drop_f(void)
 	else
 	{
 		SV_EndRedirect();
+#ifdef REHLDS_FIXES
+		if (host_client->spawned) // nobody saw them join otherwise
+#endif
 		SV_BroadcastPrintf("%s dropped\n", host_client->name);
 		SV_DropClient(host_client, FALSE, "Client sent 'drop'");
 	}

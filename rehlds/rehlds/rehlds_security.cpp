@@ -304,6 +304,47 @@ bool CClientBudget::Spend(unsigned int clientId, float amount, float perSecond, 
 	return true;
 }
 
+CAddressBudget::CAddressBudget() {
+	Q_memset(m_Addresses, 0, sizeof(m_Addresses));
+}
+
+bool CAddressBudget::Spend(const netadr_t &adr, float amount, float perSecond, float maxSaved) {
+	if (adr.type != NA_IP) {
+		return true;
+	}
+
+	// a new address replaces the one that was quiet for the longest
+	address_t *entry = &m_Addresses[0];
+	for (address_t &other : m_Addresses) {
+		if (other.lastSpendTime != 0.0 && !Q_memcmp(other.ip, adr.ip, sizeof(other.ip))) {
+			entry = &other;
+			break;
+		}
+		if (other.lastSpendTime < entry->lastSpendTime) {
+			entry = &other;
+		}
+	}
+
+	if (entry->lastSpendTime == 0.0 || Q_memcmp(entry->ip, adr.ip, sizeof(entry->ip))) {
+		Q_memcpy(entry->ip, adr.ip, sizeof(entry->ip));
+		entry->spent = 0.0f;
+	}
+	else if (realtime > entry->lastSpendTime) {
+		entry->spent -= (float)((realtime - entry->lastSpendTime) * perSecond);
+		if (entry->spent < 0.0f) {
+			entry->spent = 0.0f;
+		}
+	}
+	entry->lastSpendTime = realtime;
+
+	if (entry->spent + amount > maxSaved) {
+		return false;
+	}
+
+	entry->spent += amount;
+	return true;
+}
+
 CUserCmdTimeLimiter::CUserCmdTimeLimiter()
 {
 	Q_memset(m_States, 0, sizeof(m_States));
