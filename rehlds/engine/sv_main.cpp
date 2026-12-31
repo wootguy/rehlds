@@ -2511,6 +2511,45 @@ void SV_ConnectClient(void)
 	g_RehldsHookchains.m_SV_ConnectClient.callChain(SV_ConnectClient_internal);
 }
 
+#ifdef REHLDS_FIXES
+// Frees the slot of a client who was rejected while reconnecting. The game and Steam have already been
+// told that they left, and their Steam ID may have been replaced by the one in the refused ticket, so they
+// must not keep playing.
+struct RejectedReconnect
+{
+	client_t *cl = nullptr; // NULL if nobody is reconnecting, or they were accepted
+
+	~RejectedReconnect()
+	{
+		if (!cl)
+			return;
+
+		Netchan_Clear(&cl->netchan);
+		cl->hasusrmsgs = FALSE;
+		cl->name[0] = 0;
+		cl->connection_started = realtime;
+		cl->proxy = FALSE;
+		COM_ClearCustomizationList(&cl->customdata, FALSE);
+		if (cl->edict)
+		{
+			// same as SV_DropClient
+			cl->edict->v.flags &= FL_DORMANT;
+			cl->edict->v.takedamage = DAMAGE_NO;
+			cl->edict->v.solid = SOLID_NOT;
+		}
+		cl->edict = NULL;
+		Q_memset(&cl->network_userid, 0, sizeof(cl->network_userid));
+		Q_memset(cl->userinfo, 0, sizeof(cl->userinfo));
+		Q_memset(cl->physinfo, 0, sizeof(cl->physinfo));
+		g_GameClients[cl - g_psvs.clients]->SetSpawnedOnce(false);
+		g_GameClients[cl - g_psvs.clients]->SetReconnectDeadline(0.0);
+
+		SV_SendFullClientUpdateForAll(cl);
+		NotifyDedicatedServerUI("UpdatePlayers");
+	}
+};
+#endif // REHLDS_FIXES
+
 void EXT_FUNC SV_ConnectClient_internal(void)
 {
 	client_t *client;
@@ -2618,6 +2657,10 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	RejectedReconnect rejected;
+#endif
+
 	if (reconnect)
 	{
 #ifndef REHLDS_FIXES
@@ -2631,6 +2674,12 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 		// FIXED: Call after pfnClientDisconnect
 		// because 3rd-party may expects that useful data (eg steamid) hasn't reset yet
 		Steam_NotifyClientDisconnect(client);
+
+		client->active = FALSE;
+		client->spawned = FALSE;
+		client->connected = FALSE;
+		client->fully_connected = FALSE;
+		rejected.cl = client;
 #endif
 
 		Con_Printf("%s:reconnect\n", NET_AdrToString(adr));
@@ -2742,6 +2791,10 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 		host_client->network_userid.clientip = *(uint32 *)&adr.ip[0];
 		Steam_NotifyBotConnect(client);
 	}
+
+#ifdef REHLDS_FIXES
+	rejected.cl = nullptr; // accepted
+#endif
 
 	SV_ClearResourceLists(host_client);
 	SV_ClearFrames(&host_client->frames);
