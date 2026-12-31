@@ -97,6 +97,7 @@ extern CAddressBudget g_ConnectBudget;
 extern CClientBudget g_ResourceListBudget;
 extern CClientBudget g_VoiceDataBudget;
 extern CClientBudget g_NewConnectionBudget;
+extern CClientBudget g_JoiningCommandBudget;
 
 extern cvar_t sv_rehlds_voicerate;
 

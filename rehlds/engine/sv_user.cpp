@@ -1526,6 +1526,18 @@ void SV_ParseStringCommand(client_t *pSenderClient)
 
 	char *s = MSG_ReadString();
 	int ret = SV_ValidateClientCommand(s);
+
+#ifdef REHLDS_FIXES
+	// The limits above are only for active players, and thousands of commands like "status" fit in one compressed
+	// message, so without a limit someone who never joins could freeze the server. Joining only takes a few, except
+	// for dlfile, which has its own limit.
+	if (!pSenderClient->active && Q_stricmp(com_token, "dlfile") != 0
+		&& !g_JoiningCommandBudget.Spend(pSenderClient - g_psvs.clients, 1.0f, 10.0f, 100.0f))
+	{
+		return;
+	}
+#endif
+
 	switch (ret)
 	{
 	case 0:
