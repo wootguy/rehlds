@@ -12,6 +12,9 @@ cvar_t sv_rehlds_stringcmdrate_burst_punish = { "sv_rehlds_stringcmdrate_burst_p
 
 cvar_t sv_rehlds_dlfile_bucket_size = { "sv_rehlds_dlfile_bucket_size", "0", 0, 0.0f, NULL };
 cvar_t sv_rehlds_dlfile_refillrate = { "sv_rehlds_dlfile_refillrate", "50", 0, 50.0f, NULL };
+// most bytes of voice data each client can send per second. 0 = no limit
+cvar_t sv_rehlds_voicerate = { "sv_rehlds_voicerate", "16384", 0, 16384.0f, NULL };
+
 cvar_t sv_rehlds_dlfile_punish = { "sv_rehlds_dlfile_punish", "-1", 0, -1.0f, NULL };
 
 // dlfile requests that arrive with an empty bucket are dropped; a client that
@@ -38,6 +41,7 @@ CUserCmdTimeLimiter g_UserCmdTimeLimiter;
 CDlFileRateLimiter g_DlFileRateLimiter;
 
 CClientBudget g_ResourceListBudget;
+CClientBudget g_VoiceDataBudget;
 
 CMoveCommandRateLimiter::CMoveCommandRateLimiter() {
 	Q_memset(m_AverageMoveCmdRate, 0, sizeof(m_AverageMoveCmdRate));
@@ -509,6 +513,7 @@ void Rehlds_Security_Init() {
 	Cvar_RegisterVariable(&sv_rehlds_dlfile_bucket_size);
 	Cvar_RegisterVariable(&sv_rehlds_dlfile_refillrate);
 	Cvar_RegisterVariable(&sv_rehlds_dlfile_punish);
+	Cvar_RegisterVariable(&sv_rehlds_voicerate);
 
 	Cvar_RegisterVariable(&sv_rehlds_movecmd_max_ticks);
 	Cvar_RegisterVariable(&sv_rehlds_movecmd_max_null_streak);
@@ -540,5 +545,6 @@ void Rehlds_Security_ClientConnected(unsigned int clientId) {
 	g_UserCmdTimeLimiter.ClientConnected(clientId);
 	g_DlFileRateLimiter.ClientConnected(clientId);
 	g_ResourceListBudget.ClientConnected(clientId);
+	g_VoiceDataBudget.ClientConnected(clientId);
 #endif
 }

@@ -76,6 +76,9 @@ private:
 };
 
 extern CClientBudget g_ResourceListBudget;
+extern CClientBudget g_VoiceDataBudget;
+
+extern cvar_t sv_rehlds_voicerate;
 
 class CUserCmdTimeLimiter {
 public:

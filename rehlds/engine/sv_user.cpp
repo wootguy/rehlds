@@ -1807,6 +1807,15 @@ void SV_ParseVoiceData(client_t *cl)
 	MSG_ReadBuf(nDataLength, chReceived);
 #endif // REHLDS_FIXES
 
+#ifdef REHLDS_FIXES
+	// Everyone who can hear the client is sent all of this, so by sending much more than a microphone does they
+	// could use up other players' bandwidth, and the space for sounds and effects in their packets. Empty packets
+	// count too, because they're sent on with a header.
+	if (sv_rehlds_voicerate.value > 0.0f &&
+		!g_VoiceDataBudget.Spend(iClient, nDataLength + 16.0f, sv_rehlds_voicerate.value, sv_rehlds_voicerate.value * 2.0f))
+		return;
+#endif // REHLDS_FIXES
+
 	cl->m_lastvoicetime = g_psv.time;
 
 	if (sv_voiceenable.value == 0.0f)
