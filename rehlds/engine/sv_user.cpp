@@ -103,6 +103,16 @@ void SV_ParseConsistencyResponse(client_t *pSenderClient)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	// Only one reply is expected each time the list is sent. The game can log every file that doesn't match, so
+	// repeated ones could fill up the logs.
+	if (!host_client->has_force_unmodified)
+	{
+		msg_readcount += value;
+		return;
+	}
+#endif
+
 	COM_UnMunge(&net_message.data[msg_readcount], value, g_psvs.spawncount);
 	MSG_StartBitReading(&net_message);
 
