@@ -459,7 +459,14 @@ void SV_ParseResourceList(client_t *pSenderClient)
 			return;
 		}
 
-#ifndef REHLDS_FIXES
+#ifdef REHLDS_FIXES
+		// Clients refuse sprays outside these sizes, but only after downloading them
+		if (resource->nDownloadSize < 1024 || resource->nDownloadSize > 20480)
+		{
+			SV_ClearResourceLists(host_client);
+			continue; // they still get everyone else's sprays
+		}
+#else // REHLDS_FIXES
 		SV_AddToResourceList(resource, &host_client->resourcesneeded);
 #endif // REHLDS_FIXES
 	}

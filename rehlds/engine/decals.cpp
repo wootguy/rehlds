@@ -810,6 +810,24 @@ qboolean Draw_ValidateCustomLogo(cachewad_t *wad, unsigned char *data, lumpinfo_
 	}
 #endif // REHLDS_FIXES
 
+#ifdef REHLDS_FIXES
+	// FIXED: Clients always read and write a palette of 256 colors after the pixels, no matter how many the spray
+	// says it has. A shorter one makes them write past the end of the spray and crash.
+	if (lump->size - (int)tmp.offsets[0] < size + 2 + 256 * 3)
+	{
+		Con_Printf("%s: Bad cached wad palette on %s\n", __func__, wad->name);
+		return FALSE;
+	}
+
+	// FIXED: Clients keep a texture for each size of transparent spray they've seen, and freeze when they've seen
+	// 256 of them. There are too few sizes to do that when they're multiples of 16, like all WAD textures are.
+	if ((tex.width & 15) || (tex.height & 15))
+	{
+		Con_Printf("%s: Bad cached wad tex size %ux%u on %s\n", __func__, tex.width, tex.height, wad->name);
+		return FALSE;
+	}
+#endif // REHLDS_FIXES
+
 	paloffset = size + sizeof(miptex_t);
 	palettesize = *(u_short *)(data + wad->cacheExtra + paloffset); // Get palette size
 
