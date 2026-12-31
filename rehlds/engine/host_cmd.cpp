@@ -2619,6 +2619,12 @@ void Host_SetInfo_f(void)
 	// and userinfo is sent to every player.
 	if (!Q_stricmp(key, "password"))
 		return;
+
+	if (!Q_strcmp(key, "model") && !SV_AllowPlayerModel(host_client, value))
+	{
+		SV_ClientPrintf("Your player model wasn't changed to \"%s\". The name can't be used, or too many models were used.\n", value);
+		return;
+	}
 #endif
 
 	Info_SetValueForKey(host_client->userinfo, key, value, MAX_INFO_STRING);

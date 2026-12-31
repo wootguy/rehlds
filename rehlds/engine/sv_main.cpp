@@ -2365,6 +2365,45 @@ int SV_CheckUserInfo(netadr_t *adr, char *userinfo, qboolean bIsReconnecting, in
 	return g_RehldsHookchains.m_SV_CheckUserInfo.callChain(SV_CheckUserInfo_internal, adr, userinfo, bIsReconnecting, nReconnectSlot, name);
 }
 
+#ifdef REHLDS_FIXES
+// "models/player/%s/%s.mdl" has to fit in the 63 characters that clients keep of a model's path
+const int MAX_PLAYER_MODEL_NAME = 22;
+
+// How many different models players can use in each map
+const int MAX_PLAYER_MODELS = 150;
+
+static char g_szPlayerModels[MAX_PLAYER_MODELS][MAX_PLAYER_MODEL_NAME + 1];
+static int g_iNumPlayerModels;
+
+// Checks a model name that a player chose, before other players are told about it. Clients load
+// models/player/<name>/<name>.mdl when they see the player, and the name could crash or disconnect them:
+// - They cut long paths off, so a long name with slashes in it can be any file in that folder. One that isn't
+//   a model is loaded as a map, and they disconnect because it has the wrong version.
+// - Each new name uses one of their 1024 model slots until the map changes, even if they don't have the model.
+//   They close with an error when none are left.
+bool SV_AllowPlayerModel(client_t *cl, const char *model)
+{
+	if (!model[0])
+		return true;
+
+	if (Q_strlen(model) > MAX_PLAYER_MODEL_NAME || strpbrk(model, "/\\:*?\"<>|"))
+		return false;
+
+	for (int i = 0; i < g_iNumPlayerModels; i++)
+	{
+		if (!Q_strcmp(g_szPlayerModels[i], model))
+			return true;
+	}
+
+	// The limit for each player keeps one of them from using up the models of the whole server
+	if (g_iNumPlayerModels >= MAX_PLAYER_MODELS || !g_NewPlayerModelBudget.Spend(cl - g_psvs.clients, 1.0f, 1.0f / 30.0f, 15.0f))
+		return false;
+
+	Q_strcpy(g_szPlayerModels[g_iNumPlayerModels++], model);
+	return true;
+}
+#endif // REHLDS_FIXES
+
 int EXT_FUNC SV_CheckUserInfo_internal(netadr_t *adr, char *userinfo, qboolean bIsReconnecting, int nReconnectSlot, char *name)
 {
 	const char *s;
@@ -2900,6 +2939,12 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 	Q_strncpy(host_client->userinfo, userinfo, MAX_INFO_STRING);
 #endif
 	host_client->userinfo[MAX_INFO_STRING - 1] = 0;
+
+#ifdef REHLDS_FIXES
+	g_NewPlayerModelBudget.ClientConnected(host_client - g_psvs.clients); // the last player in this slot may have used it up
+	if (!SV_AllowPlayerModel(host_client, Info_ValueForKey(host_client->userinfo, "model")))
+		Info_RemoveKey(host_client->userinfo, "model"); // others see the default model
+#endif
 
 	SV_ExtractFromUserinfo(host_client);
 	Info_SetValueForStarKey(host_client->userinfo, "*sid", va("%lld", host_client->network_userid.m_SteamID), MAX_INFO_STRING);
@@ -6859,6 +6904,7 @@ int SV_SpawnServer(qboolean bIsDemo, char *server, char *startspot)
 #endif
 #ifdef REHLDS_FIXES
 	g_rehlds_sv.precachedGenericResourceCount = 0;
+	g_iNumPlayerModels = 0; // clients free their model slots when the map changes
 #endif // REHLDS_FIXES
 
 	Q_strncpy(g_psv.oldname, oldname, sizeof(oldname) - 1);

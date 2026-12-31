@@ -44,6 +44,7 @@ CClientBudget g_ResourceListBudget;
 CClientBudget g_VoiceDataBudget;
 CClientBudget g_NewConnectionBudget;
 CClientBudget g_JoiningCommandBudget;
+CClientBudget g_NewPlayerModelBudget;
 CAddressBudget g_ConnectBudget;
 
 CMoveCommandRateLimiter::CMoveCommandRateLimiter() {
@@ -592,5 +593,6 @@ void Rehlds_Security_ClientConnected(unsigned int clientId) {
 	g_VoiceDataBudget.ClientConnected(clientId);
 	g_NewConnectionBudget.ClientConnected(clientId);
 	g_JoiningCommandBudget.ClientConnected(clientId);
+	g_NewPlayerModelBudget.ClientConnected(clientId);
 #endif
 }
