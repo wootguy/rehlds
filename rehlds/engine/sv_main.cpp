@@ -2156,6 +2156,66 @@ int SV_CheckForDuplicateSteamID(client_t *client)
 	return -1;
 }
 
+#ifdef REHLDS_FIXES
+// Reads a character of a name, as the Latin letter it looks the same as if there is one
+static int SV_NextNameLookalike(const char *&s)
+{
+	static const struct { unsigned short from; char to; } lookalikes[] = {
+		// Cyrillic
+		{ 0x405, 's' }, { 0x406, 'l' }, { 0x408, 'j' }, { 0x410, 'a' }, { 0x412, 'b' }, { 0x415, 'e' }, { 0x41A, 'k' },
+		{ 0x41C, 'm' }, { 0x41D, 'h' }, { 0x41E, 'o' }, { 0x420, 'p' }, { 0x421, 'c' }, { 0x422, 't' }, { 0x425, 'x' },
+		{ 0x430, 'a' }, { 0x435, 'e' }, { 0x43E, 'o' }, { 0x440, 'p' }, { 0x441, 'c' }, { 0x443, 'y' }, { 0x445, 'x' },
+		{ 0x455, 's' }, { 0x456, 'i' }, { 0x458, 'j' }, { 0x4BB, 'h' }, { 0x501, 'd' }, { 0x51B, 'q' }, { 0x51D, 'w' },
+		// Greek
+		{ 0x391, 'a' }, { 0x392, 'b' }, { 0x395, 'e' }, { 0x396, 'z' }, { 0x397, 'h' }, { 0x399, 'l' }, { 0x39A, 'k' },
+		{ 0x39C, 'm' }, { 0x39D, 'n' }, { 0x39F, 'o' }, { 0x3A1, 'p' }, { 0x3A4, 't' }, { 0x3A5, 'y' }, { 0x3A7, 'x' },
+		{ 0x3BF, 'o' }, { 0x3F2, 'c' }, { 0x3F3, 'j' }, { 0x3F9, 'c' },
+	};
+
+	int c = (unsigned char)*s++;
+
+	if (c < 0x80)
+	{
+		if (c == 'I')
+			return 'l';
+
+		// L doesn't look like I
+		return (c >= 'A' && c <= 'Z' && c != 'L') ? c + ('a' - 'A') : c;
+	}
+
+	// All the lookalikes are 2 bytes. Bytes of longer characters are compared as they are.
+	if ((c & 0xE0) == 0xC0 && ((unsigned char)*s & 0xC0) == 0x80)
+	{
+		c = ((c & 0x1F) << 6) | ((unsigned char)*s++ & 0x3F);
+
+		for (size_t i = 0; i < ARRAYSIZE(lookalikes); i++)
+		{
+			if (lookalikes[i].from == c)
+				return lookalikes[i].to;
+		}
+
+		return c + 0x100; // not the same as a byte of another character
+	}
+
+	return c;
+}
+
+// Whether players couldn't tell the names apart
+bool SV_NamesLookSame(const char *a, const char *b)
+{
+	if (!Q_stricmp(a, b))
+		return true;
+
+	while (*a && *b)
+	{
+		if (SV_NextNameLookalike(a) != SV_NextNameLookalike(b))
+			return false;
+	}
+
+	return *a == *b;
+}
+#endif // REHLDS_FIXES
+
 qboolean SV_CheckForDuplicateNames(char *userinfo, qboolean bIsReconnecting, int nExcludeSlot)
 {
 	int dupc = 0;
@@ -2173,6 +2233,7 @@ qboolean SV_CheckForDuplicateNames(char *userinfo, qboolean bIsReconnecting, int
 
 	char rawname[MAX_NAME];
 	Q_strncpy(rawname, val, MAX_NAME - 1);
+	rawname[MAX_NAME - 1] = '\0';
 
 	while (true)
 	{
@@ -2180,7 +2241,11 @@ qboolean SV_CheckForDuplicateNames(char *userinfo, qboolean bIsReconnecting, int
 		client_t *client = &g_psvs.clients[0];
 		for (; clientId < g_psvs.maxclients; clientId++, client++)
 		{
+#ifdef REHLDS_FIXES
+			if (client->connected && !(clientId == nExcludeSlot && bIsReconnecting) && SV_NamesLookSame(client->name, val))
+#else
 			if (client->connected && !(clientId == nExcludeSlot && bIsReconnecting) && !Q_stricmp(client->name, val))
+#endif
 				break;
 		}
 
@@ -2214,6 +2279,26 @@ void SV_ReplaceSpecialCharactersInName(char *newname, const char *oldname)
 	size_t n = 0;
 	for (const char *s = oldname; *s != '\0' && remainChars; s++)
 	{
+		// The invisible characters that Q_StripUnprintableAndSpace keeps (soft hyphen, zero width no-break space),
+		// and spaces that aren't the normal one. With them a name could look the same as another player's.
+		if (!Q_strncmp(s, "\xC2\xAD", 2))
+		{
+			s += 1;
+			continue;
+		}
+		if (!Q_strncmp(s, "\xEF\xBB\xBF", 3))
+		{
+			s += 2;
+			continue;
+		}
+		if (!Q_strncmp(s, "\xC2\xA0", 2) || !Q_strncmp(s, "\xE3\x80\x80", 3))
+		{
+			s += (*s == '\xC2') ? 1 : 2;
+			newname[n++] = ' ';
+			remainChars--;
+			continue;
+		}
+
 		if (*s == '#' ||
 			*s == '%' ||
 			*s == '&' ||
@@ -5538,6 +5623,11 @@ void SV_ExtractFromUserinfo(client_t *cl)
 	SV_CheckForDuplicateNames(userinfo, TRUE, cl - g_psvs.clients);
 
 	gEntityInterface.pfnClientUserInfoChanged(cl->edict, userinfo);
+
+#ifdef REHLDS_FIXES
+	// The game may have changed the name to someone else's, e.g. by taking color codes out of it
+	SV_CheckForDuplicateNames(userinfo, TRUE, cl - g_psvs.clients);
+#endif
 
 	val = Info_ValueForKey(userinfo, "name");
 	Q_strncpy(cl->name, val, sizeof(cl->name) - 1);
