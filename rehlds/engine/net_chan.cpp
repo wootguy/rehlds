@@ -835,6 +835,16 @@ qboolean Netchan_Process(netchan_t *chan)
 
 			if (fragid[i] != 0)
 			{
+#ifdef REHLDS_FIXES
+				// FIXED: Every fragment of a message has the same total. Fragments with other totals were all kept, so
+				// by changing it a client could make the server keep about a million of them. Only the newest message
+				// is kept now.
+				if (chan->incomingbufs[i] && FRAG_GETCOUNT(chan->incomingbufs[i]->bufferid) != intotalbuffers)
+				{
+					Netchan_ClearFragbufs(&chan->incomingbufs[i]);
+				}
+#endif // REHLDS_FIXES
+
 				pbuf = Netchan_FindBufferById(&chan->incomingbufs[i], fragid[i], true);
 				if (pbuf) {
 					int len = frag_length[i];
@@ -960,14 +970,27 @@ qboolean Netchan_IsFileTransferActive(netchan_t *chan, const char *filename)
 void Netchan_AddBufferToList(fragbuf_t **pplist, fragbuf_t *pbuf)
 {
 	// Find best slot
+#ifndef REHLDS_FIXES
 	fragbuf_t *pprev, *n;
 	int		id1, id2;
+#endif // REHLDS_FIXES
 
 	pbuf->next = nullptr;
 
 	if (!pplist)
 		return;
 
+#ifdef REHLDS_FIXES
+	// FIXED: A fragment that arrived before one with a lower number was dropped from the list and never freed, so
+	// by sending them out of order a client could use up the server's memory
+	while (*pplist && FRAG_GETID((*pplist)->bufferid) <= FRAG_GETID(pbuf->bufferid))
+	{
+		pplist = &(*pplist)->next;
+	}
+
+	pbuf->next = *pplist;
+	*pplist = pbuf;
+#else // REHLDS_FIXES
 	if (!*pplist)
 	{
 		pbuf->next = *pplist;
@@ -995,6 +1018,7 @@ void Netchan_AddBufferToList(fragbuf_t **pplist, fragbuf_t *pbuf)
 
 	// Insert at end
 	pprev->next = pbuf;
+#endif // REHLDS_FIXES
 }
 
 fragbuf_t *Netchan_AllocFragbuf(void)
