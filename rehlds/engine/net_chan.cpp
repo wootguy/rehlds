@@ -1845,12 +1845,14 @@ qboolean Netchan_CopyFileFragments(netchan_t *chan)
 			if (chan->player_slot == 0)
 			{
 				Con_DPrintf("Incoming compressed file fragment disallowed from\n");
+				Mem_Free(buffer);
 				return FALSE;
 			}
 			// compressed data is expected only after requesting resource list
 			else if (host_client->m_sendrescount == 0)
 			{
 				Con_DPrintf("%s:Incoming compressed file fragment disallowed from %s\n", NET_AdrToString(chan->remote_address), host_client->name);
+				Mem_Free(buffer);
 				return FALSE;
 			}
 		}
