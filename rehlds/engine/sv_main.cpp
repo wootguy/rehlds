@@ -2534,12 +2534,14 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 				char msg[256];
 				sprintf(msg, "You have been banned from this server\n");
 				SV_RejectConnection(&adr, msg);
+				return;
 			}
 			else if (SV_CheckForDuplicateSteamID(host_client) != -1)
 			{
 				char msg[256];
 				sprintf(msg, "Your UserID is already in use on this server.\n");
 				SV_RejectConnection(&adr, msg);
+				return;
 			}
 		}
 		else if (!Steam_NotifyClientConnect(client, szSteamAuthBuf, len))
