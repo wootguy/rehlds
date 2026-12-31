@@ -1627,7 +1627,12 @@ qboolean Netchan_CopyNormalFragments(netchan_t *chan)
 	}
 #endif // REHLDS_FIXES
 
+#ifdef REHLDS_FIXES
+	// FIXED: Check the message size, otherwise the header can match stale data and compressedSize underflows
+	if (net_message.cursize > 4 && *(uint32 *)net_message.data == MAKEID('B', 'Z', '2', '\0'))
+#else // REHLDS_FIXES
 	if (*(uint32 *)net_message.data == MAKEID('B', 'Z', '2', '\0'))
+#endif // REHLDS_FIXES
 	{
 		// Determine whether decompression of compressed data is allowed
 #ifdef REHLDS_FIXES
