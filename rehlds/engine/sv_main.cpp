@@ -3747,7 +3747,12 @@ void SV_AddFailedRcon(netadr_t *adr)
 		{
 			break;
 		}
+#ifdef REHLDS_FIXES
+		// Don't compare the port, or using a new one for each guess would never be stopped
+		if (NET_CompareBaseAdr(r->adr, *adr))
+#else
 		if (NET_CompareAdr(r->adr, *adr))
+#endif
 		{
 			found = TRUE;
 			break;
@@ -3821,7 +3826,11 @@ qboolean SV_CheckRconFailure(netadr_t *adr)
 	for (int i = 0; i < MAX_RCON_FAILURES_STORAGE; i++)
 	{
 		rcon_failure_t *r = &g_rgRconFailures[i];
+#ifdef REHLDS_FIXES
+		if (r->active && NET_CompareBaseAdr(*adr, r->adr))
+#else
 		if (NET_CompareAdr(*adr, r->adr))
+#endif
 		{
 			if (r->shouldreject)
 				return TRUE;
