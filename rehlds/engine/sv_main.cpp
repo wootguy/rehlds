@@ -3895,18 +3895,30 @@ void SV_Rcon(netadr_t *net_from_)
 	rcon_buff[len] = 0;
 
 #ifdef REHLDS_FIXES
+	// Only the command is logged. The rest has the password, or something close to it if it was mistyped.
+	char logged[512];
+	logged[0] = '\0';
+	for (int i = 3; i < Cmd_Argc(); i++)
+	{
+		if (i > 3)
+			Q_strlcat(logged, " ");
+		Q_strlcat(logged, Cmd_Argv(i));
+	}
+
 	if (sv_rcon_condebug.value > 0.0f)
+#else
+	const char *logged = rcon_buff;
 #endif
 	{
 		if (invalid != RCON_RESULT_SUCCESS)
 		{
-			Con_Printf("Bad Rcon from %s:\n%s\n", NET_AdrToString(*net_from_), rcon_buff);
-			Log_Printf("Bad Rcon: \"%s\" from \"%s\"\n", rcon_buff, NET_AdrToString(*net_from_));
+			Con_Printf("Bad Rcon from %s:\n%s\n", NET_AdrToString(*net_from_), logged);
+			Log_Printf("Bad Rcon: \"%s\" from \"%s\"\n", logged, NET_AdrToString(*net_from_));
 		}
 		else
 		{
-			Con_Printf("Rcon from %s:\n%s\n", NET_AdrToString(*net_from_), rcon_buff);
-			Log_Printf("Rcon: \"%s\" from \"%s\"\n", rcon_buff, NET_AdrToString(*net_from_));
+			Con_Printf("Rcon from %s:\n%s\n", NET_AdrToString(*net_from_), logged);
+			Log_Printf("Rcon: \"%s\" from \"%s\"\n", logged, NET_AdrToString(*net_from_));
 		}
 	}
 
