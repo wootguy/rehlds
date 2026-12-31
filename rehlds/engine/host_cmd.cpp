@@ -2818,6 +2818,12 @@ void Host_Kill_f(void)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	// The edict can still have the entity of the player who had the slot before
+	if (!host_client->spawned)
+		return;
+#endif
+
 	if (sv_player->v.health <= 0.0f
 #ifdef REHLDS_FIXES
 	    || sv_player->v.deadflag != DEAD_NO

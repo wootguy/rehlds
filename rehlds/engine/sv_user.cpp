@@ -1525,10 +1525,23 @@ void SV_ParseStringCommand(client_t *pSenderClient)
 		{
 			s[127] = 0;
 		}
+#ifdef REHLDS_FIXES
+		// Until the client spawns, its edict can still have the entity of the player who had the slot
+		// before, which the game would run the command as.
+		if (!pSenderClient->spawned)
+			break;
+#endif
 		Cmd_TokenizeString(s);
 		gEntityInterface.pfnClientCommand(sv_player);
 		break;
 	case 1:
+#ifdef REHLDS_FIXES
+		// fullupdate is passed on to the game, which expects commands to fit in 128 bytes like above
+		if (!Q_stricmp(com_token, "fullupdate") && Q_strlen(s) > 127)
+		{
+			s[127] = 0;
+		}
+#endif
 		Cmd_ExecuteString(s, src_client);
 		break;
 	case 2:	// TODO: Check not used path
