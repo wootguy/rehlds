@@ -1650,6 +1650,12 @@ void SV_ParseMove(client_t *pSenderClient)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	// FIXED: cmds[0] is used below even if the client sent no commands
+	if (totalcmds == 0)
+		cmds[0] = host_client->lastcmd;
+#endif // REHLDS_FIXES
+
 	usercmd_t* from = &cmdNull;
 	for (int i = totalcmds - 1; i >= 0; i--)
 	{
