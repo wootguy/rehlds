@@ -1776,7 +1776,18 @@ void SV_ParseVoiceData(client_t *cl)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	// FIXED: Don't send uninitialized stack memory to clients if the packet is shorter than its claimed length
+	if (MSG_ReadBuf(nDataLength, chReceived) == -1)
+	{
+		Con_DPrintf("SV_ParseVoiceData: voice data is shorter than its claimed length.\n");
+		SV_DropClient(cl, FALSE, "Invalid voice data\n");
+		return;
+	}
+#else // REHLDS_FIXES
 	MSG_ReadBuf(nDataLength, chReceived);
+#endif // REHLDS_FIXES
+
 	cl->m_lastvoicetime = g_psv.time;
 
 	if (sv_voiceenable.value == 0.0f)
