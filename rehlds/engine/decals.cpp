@@ -113,6 +113,13 @@ qboolean Draw_CustomCacheWadInit(int cacheMax, cachewad_t *wad, void *raw, int n
 {
 	lumpinfo_t *lump_p;
 	wadinfo_t header;
+#ifdef REHLDS_FIXES
+	if (nFileSize < (int)(sizeof(wadinfo_t) + sizeof(lumpinfo_t)))
+	{
+		Con_Printf("Custom file is too small (%i)\n", nFileSize);
+		return FALSE;
+	}
+#endif // REHLDS_FIXES
 	header = *(wadinfo_t *)raw;
 	if (*(uint32 *)header.identification != MAKEID('W', 'A', 'D', '3'))
 	{
@@ -148,12 +155,22 @@ qboolean Draw_CustomCacheWadInit(int cacheMax, cachewad_t *wad, void *raw, int n
 		Con_Printf("Custom file has bogus lump size %i\n", lump_p->size);
 		return FALSE;
 	}
+#ifdef REHLDS_FIXES
+	// FIXED: The unsigned comparison accepted negative offsets
+	if (lump_p->filepos < (int)sizeof(wadinfo_t))
+#else // REHLDS_FIXES
 	if (lump_p->filepos < sizeof(wadinfo_t))
+#endif // REHLDS_FIXES
 	{
 		Con_Printf("Custom file has bogus lump offset %i\n", lump_p->filepos);
 		return FALSE;
 	}
+#ifdef REHLDS_FIXES
+	// FIXED: Adding the size and offset could overflow
+	if (lump_p->filepos > header.infotableofs || lump_p->size > header.infotableofs - lump_p->filepos)
+#else // REHLDS_FIXES
 	if (lump_p->size + lump_p->filepos > header.infotableofs)
+#endif // REHLDS_FIXES
 	{
 		Con_Printf("Custom file has bogus lump %i\n", 0);
 		return FALSE;
@@ -210,7 +227,12 @@ void Draw_MiptexTexture(cachewad_t *wad, unsigned char *data)
 		tex->name[15] = 0;
 	}
 #ifdef SWDS
+#ifdef REHLDS_FIXES
+	// FIXED: Don't read the last color of a palette that doesn't have one
+	if (nSize < 256 || pal[765] || pal[766] || pal[767] != 0xFF)
+#else // REHLDS_FIXES
 	if (pal[765] || pal[766] || pal[767] != 0xFF)
+#endif // REHLDS_FIXES
 		tex->name[0] = '}';
 	else
 		tex->name[0] = '{';
@@ -727,6 +749,14 @@ qboolean Draw_ValidateCustomLogo(cachewad_t *wad, unsigned char *data, lumpinfo_
 		return FALSE;
 	}
 
+#ifdef REHLDS_FIXES
+	if (lump->size < (int)sizeof(miptex_t))
+	{
+		Con_Printf("%s: Bad cached wad size %i on %s\n", __func__, lump->size, wad->name);
+		return FALSE;
+	}
+#endif // REHLDS_FIXES
+
 	tex = *(texture_t *)data;
 	mip = (miptex_t *)(data + wad->cacheExtra);
 
@@ -768,6 +798,17 @@ qboolean Draw_ValidateCustomLogo(cachewad_t *wad, unsigned char *data, lumpinfo_
 	{
 		Con_Printf("%s: Bad cached wad size %i/%i on %s\n", __func__, size + sizeof(miptex_t), lump->size + wad->cacheExtra, wad->name);
 	}
+
+#ifdef REHLDS_FIXES
+	// FIXED: Check that the pixels and palette size are inside the lump before reading the palette size.
+	// The palette is checked below, which needs the first offset to be valid.
+	if (size + (int)sizeof(miptex_t) + 2 > lump->size ||
+		tmp.offsets[0] < sizeof(miptex_t) || tmp.offsets[0] > (unsigned)lump->size)
+	{
+		Con_Printf("%s: Bad cached wad %s\n", __func__, wad->name);
+		return FALSE;
+	}
+#endif // REHLDS_FIXES
 
 	paloffset = size + sizeof(miptex_t);
 	palettesize = *(u_short *)(data + wad->cacheExtra + paloffset); // Get palette size
