@@ -235,6 +235,9 @@ cvar_t sv_visiblemaxplayers = { "sv_visiblemaxplayers", "-1", 0, 0.0f, NULL };
 cvar_t sv_downloadurl = { "sv_downloadurl", "", FCVAR_PROTECTED, 0.0f, NULL };
 cvar_t sv_allow_dlfile = { "sv_allow_dlfile", "1", 0, 0.0f, NULL };
 #ifdef REHLDS_FIXES
+cvar_t sv_dlfile_resources_only = { "sv_dlfile_resources_only", "1", 0, 1.0f, NULL };
+#endif
+#ifdef REHLDS_FIXES
 cvar_t sv_version = { "sv_version", "", FCVAR_SERVER, 0.0f, NULL };
 #else
 cvar_t sv_version = {"sv_version", "", 0, 0.0f, NULL};
@@ -8146,6 +8149,31 @@ const char *SV_GetRequestedDownloadName(char *out, size_t outSize)
 	out[len] = '\0';
 	return out;
 }
+
+// Is this a file that clients were told to download for this map? The path is what they ask for, so it has
+// the "sound/" that sound resources don't.
+bool SV_IsResourcePath(const char *path)
+{
+	const size_t soundPrefixLength = sizeof("sound/") - 1;
+	bool isSoundPath = !Q_strnicmp(path, "sound/", soundPrefixLength);
+
+	const resource_t *r = g_rehlds_sv.resources;
+	for (int i = 0; i < g_psv.num_resources; i++, r++)
+	{
+		if (r->type == t_decal)
+			continue; // the name of a texture, not a file
+
+		if (r->type == t_sound)
+		{
+			if (isSoundPath && !Q_stricmp(r->szFileName, path + soundPrefixLength))
+				return true;
+		}
+		else if (!Q_stricmp(r->szFileName, path))
+			return true;
+	}
+
+	return false;
+}
 #endif // REHLDS_FIXES
 
 void SV_BeginFileDownload_f(void)
@@ -8214,6 +8242,17 @@ void SV_BeginFileDownload_f(void)
 	// Regular downloads
 	if (name[0] != '!')
 	{
+#ifdef REHLDS_FIXES
+		// FIXED: Any file with an extension that isn't blocked could be downloaded, from the server's root folder
+		// too, including ones with private keys or player IPs in them
+		if (sv_dlfile_resources_only.value != 0.0f && !SV_IsResourcePath(name))
+		{
+			Con_DPrintf("%s tried to download a file that isn't used by the map: %s\n", host_client->name, name);
+			SV_FailDownload(name);
+			return;
+		}
+#endif // REHLDS_FIXES
+
 		if (host_client->fully_connected ||
 			sv_send_resources.value == 0.0f ||
 			(sv_downloadurl.string != NULL && sv_downloadurl.string[0] != 0 && Q_strlen(sv_downloadurl.string) <= 128 && sv_allow_dlfile.value == 0.0f) ||
@@ -8716,6 +8755,9 @@ void SV_Init(void)
 	Cvar_RegisterVariable(&sv_downloadurl);
 	Cvar_RegisterVariable(&sv_version);
 	Cvar_RegisterVariable(&sv_allow_dlfile);
+#ifdef REHLDS_FIXES
+	Cvar_RegisterVariable(&sv_dlfile_resources_only);
+#endif
 #ifdef REHLDS_FIXES
 	Cvar_RegisterVariable(&sv_tags);
 	Cvar_RegisterVariable(&sv_force_ent_intersection);
