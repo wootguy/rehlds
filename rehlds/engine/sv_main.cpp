@@ -216,7 +216,13 @@ cvar_t sv_reconnect_timeout = { "sv_reconnect_timeout", "30", 0, 0.0f, NULL };
 cvar_t sv_failuretime = { "sv_failuretime", "0.5", 0, 0.0f, NULL };
 cvar_t sv_cheats = { "sv_cheats", "0", FCVAR_SERVER, 0.0f, NULL };
 cvar_t sv_password = { "sv_password", "", FCVAR_SERVER | FCVAR_PROTECTED, 0.0f, NULL };
+#ifdef REHLDS_FIXES
+// HLTV proxies connect without Steam, so anyone can say they're one to join without an ID (or a ban),
+// and they're sent what happens everywhere on the map. Servers that use a proxy have to allow it.
+cvar_t sv_proxies = { "sv_proxies", "0", FCVAR_SERVER, 0.0f, NULL };
+#else
 cvar_t sv_proxies = { "sv_proxies", "1", FCVAR_SERVER, 0.0f, NULL };
+#endif
 cvar_t sv_outofdatetime = { "sv_outofdatetime", "1800", 0, 0.0f, NULL };
 cvar_t mapchangecfgfile = { "mapchangecfgfile", "", 0, 0.0f, NULL };
 
@@ -2431,7 +2437,12 @@ int EXT_FUNC SV_CheckUserInfo_internal(netadr_t *adr, char *userinfo, qboolean b
 
 	case TYPE_PROXY:
 		SV_CountProxies(&proxies);
+#ifdef REHLDS_FIXES
+		// a player can't reconnect as a proxy
+		if (proxies >= sv_proxies.value && !(bIsReconnecting && g_psvs.clients[nReconnectSlot].proxy))
+#else
 		if (proxies >= sv_proxies.value && !bIsReconnecting)
+#endif
 		{
 			SV_RejectConnection(adr, "Proxy slots are full.\n");
 			return 0;
