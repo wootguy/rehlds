@@ -1826,6 +1826,12 @@ void SV_ParseVoiceData(client_t *cl)
 		return;
 #endif // REHLDS_FIXES
 
+#ifdef REHLDS_FIXES
+	// Players can't see or mute someone who hasn't spawned
+	if (!cl->spawned)
+		return;
+#endif // REHLDS_FIXES
+
 	cl->m_lastvoicetime = g_psv.time;
 
 	if (sv_voiceenable.value == 0.0f)
