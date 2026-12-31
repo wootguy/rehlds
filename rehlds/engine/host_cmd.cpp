@@ -2601,8 +2601,9 @@ void Host_SetInfo_f(void)
 	// client trying to set a * key
 	if (key[0] == '*')
 	{
-		// allow clients to set specific '*' prefixed userinfo keys for avatar IDs
-		if (!Q_strcmp(key + 1, "aid"))
+		// allow clients to set specific '*' prefixed userinfo keys for avatar IDs. Not Steam users, whose avatar
+		// comes from the ID the server set in *sid, or they could show someone else's.
+		if (!Q_strcmp(key + 1, "aid") && !host_client->network_userid.m_SteamID)
 		{
 			Info_SetValueForStarKey(host_client->userinfo, key, value, MAX_INFO_STRING);
 			host_client->sendinfo = TRUE;
@@ -2613,6 +2614,11 @@ void Host_SetInfo_f(void)
 		SV_ClientPrintf("Can't set %s keys\n", key);
 		return;
 	}
+
+	// The client sends this when someone types a password while connected. It's only needed for connecting,
+	// and userinfo is sent to every player.
+	if (!Q_stricmp(key, "password"))
+		return;
 #endif
 
 	Info_SetValueForKey(host_client->userinfo, key, value, MAX_INFO_STRING);

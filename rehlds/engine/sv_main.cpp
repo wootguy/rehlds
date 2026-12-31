@@ -2375,6 +2375,9 @@ int EXT_FUNC SV_CheckUserInfo_internal(netadr_t *adr, char *userinfo, qboolean b
 #endif
 
 	Info_RemoveKey(userinfo, "password");
+#ifdef REHLDS_FIXES
+	Info_RemoveKey(userinfo, "*aid"); // see Host_SetInfo_f
+#endif
 
 	s = Info_ValueForKey(userinfo, "name");
 #ifdef REHLDS_FIXES
