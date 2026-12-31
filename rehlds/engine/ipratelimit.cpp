@@ -52,7 +52,7 @@ bool CIPRateLimit::LessIP(const iprate_t &lhs, const iprate_t &rhs)
 }
 
 // Return false if this IP has exceeded limits
-bool CIPRateLimit::CheckIP(netadr_t adr)
+bool CIPRateLimit::CheckIP(netadr_t adr, bool countGlobally)
 {
 	time_t curTime = CRehldsPlatformHolder::get()->time(nullptr);
 
@@ -117,6 +117,9 @@ bool CIPRateLimit::CheckIP(netadr_t adr)
 		m_IPTree.Insert(newEntry);
 	}
 
+	if (!countGlobally)
+		return true;
+
 	// now check the global rate
 	m_iGlobalCount++;
 
@@ -137,10 +140,27 @@ bool CIPRateLimit::CheckIP(netadr_t adr)
 	return true;
 }
 
-// Return false if this IP exceeds rate limits
-bool SV_CheckConnectionLessRateLimits(netadr_t &adr)
+// Players send these to join, and all of them do after every level change
+static bool SV_IsJoinPacket(const uint8_t *data, int len)
 {
-	bool ret = rateChecker.CheckIP(adr);
+	static const char *commands[] = { "getchallenge", "connect" };
+
+	for (const char *command : commands)
+	{
+		int commandLen = Q_strlen(command);
+		if (len > 4 + commandLen && !Q_memcmp(data + 4, command, commandLen) && data[4 + commandLen] <= ' ')
+			return true;
+	}
+
+	return false;
+}
+
+// Return false if this IP exceeds rate limits
+bool SV_CheckConnectionLessRateLimits(netadr_t &adr, const uint8_t *data, int len)
+{
+	// The global limit is low enough for one person to use up by forging addresses. That may stop the server from
+	// answering queries, but it must not keep players out, or drop them for not reconnecting after a level change.
+	bool ret = rateChecker.CheckIP(adr, !SV_IsJoinPacket(data, len));
 	if (!ret && sv_logblocks.value)
 	{
 		Log_Printf("Traffic from %s was blocked for exceeding rate limits\n", NET_AdrToString(adr));

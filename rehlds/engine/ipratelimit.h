@@ -39,7 +39,8 @@ public:
 	~CIPRateLimit();
 
 	// updates an ip entry, return true if the ip is allowed, false otherwise
-	bool CheckIP(netadr_t adr);
+	// countGlobally: also check the limit shared by all addresses
+	bool CheckIP(netadr_t adr, bool countGlobally = true);
 
 private:
 	enum
@@ -70,4 +71,4 @@ extern cvar_t max_queries_sec_global;
 extern cvar_t max_queries_window;
 extern cvar_t sv_logblocks;
 
-bool SV_CheckConnectionLessRateLimits(netadr_t &adr);
+bool SV_CheckConnectionLessRateLimits(netadr_t &adr, const uint8_t *data, int len);
