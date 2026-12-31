@@ -27,6 +27,9 @@
 */
 
 #include "precompiled.h"
+#ifdef _WIN32
+#include <random>
+#endif
 
 typedef struct full_packet_entities_s
 {
@@ -1925,8 +1928,24 @@ void SV_ChallengesInit()
 {
 #ifdef REHLDS_FIXES
 	static_assert(sizeof(g_raw_challenge_buf) == 64u, "Invalid g_raw_challenge_buf size");
-	for (uint32_t& s : g_raw_challenge_buf.salt)
-		s = __rdtsc() * rand();
+
+	// Anyone can see the challenge for their own address, so the salt has to be impossible to work out from it.
+	// Knowing it, they could send connect and rcon commands that seem to come from other addresses. The clock and
+	// rand() aren't random enough, and are only here in case the system's random numbers can't be read.
+	uint32_t random[ARRAYSIZE(g_raw_challenge_buf.salt)] = {};
+#ifdef _WIN32
+	for (uint32_t& r : random)
+		r = std::random_device()();
+#else
+	FILE *file = fopen("/dev/urandom", "rb");
+	if (!file || fread(random, sizeof(random), 1, file) != 1)
+		Con_Printf("Failed to read random numbers for the challenge salt\n");
+	if (file)
+		fclose(file);
+#endif
+
+	for (size_t i = 0; i < ARRAYSIZE(random); i++)
+		g_raw_challenge_buf.salt[i] = random[i] ^ (uint32_t)(__rdtsc() * rand());
 #endif
 }
 
