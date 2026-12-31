@@ -4070,6 +4070,12 @@ void SV_ReadPackets(void)
 
 			if (Netchan_IncomingReady(&cl->netchan))
 			{
+#ifdef REHLDS_FIXES
+				// FIXED: A packet with only fragments doesn't reach SV_ExecuteClientMessage, so host_client could be
+				// another player, who was then dropped for this client's malformed data
+				host_client = cl;
+#endif // REHLDS_FIXES
+
 				if (Netchan_CopyNormalFragments(&cl->netchan))
 				{
 					MSG_BeginReading();
