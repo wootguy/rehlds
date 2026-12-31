@@ -1982,7 +1982,7 @@ void SV_ShowServerinfo_f(void)
 	{
 #ifdef REHLDS_FIXES
 		// fix print message client console
-		SV_ClientPrintf(Info_Serverinfo());
+		SV_ClientPrintf("%s", Info_Serverinfo());
 #else
 		Info_Print(Info_Serverinfo());
 #endif // REHLDS_FIXES
