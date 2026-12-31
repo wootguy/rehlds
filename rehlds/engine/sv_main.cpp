@@ -2495,6 +2495,9 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 				SV_RejectConnection(&adr, "STEAM certificate length error! %i/%i\n", net_message.cursize - msg_readcount, sizeof(szSteamAuthBuf));
 				return;
 			}
+
+			// The ticket isn't used when sv_steam_auth is 0, so any length is accepted, but don't overflow the buffer
+			len = Q_clamp(len, 0, (int)sizeof(szSteamAuthBuf));
 		}
 		Q_memcpy(szSteamAuthBuf, &net_message.data[msg_readcount], len);
 		client->network_userid.clientip = *(uint32 *)&adr.ip[0];
@@ -2519,6 +2522,10 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 			}
 			else {
 				// extract from steam ticket
+				if (len < (int)(sizeof(uint32_t) * 3 + sizeof(uint64_t))) {
+					SV_RejectConnection(&adr, "STEAM certificate length error! %i\n", len);
+					return;
+				}
 				host_client->network_userid.m_SteamID = *(uint64_t*)(szSteamAuthBuf + sizeof(uint32_t) * 3);
 			}
 
