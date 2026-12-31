@@ -2614,7 +2614,18 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 	MD5Context_t ctx;
 	MD5Init(&ctx);
 #ifdef REHLDS_FIXES
-	MD5Update(&ctx, (unsigned char *)&host_client->network_userid.clientip, sizeof(unsigned int));
+	// This is sent to every player, who tell each other apart by it when muting voices. Never make it from
+	// the IP address, not even hashed: there are few enough addresses to try them all.
+	if (host_client->network_userid.m_SteamID)
+	{
+		MD5Update(&ctx, (unsigned char *)&host_client->network_userid.m_SteamID, sizeof(host_client->network_userid.m_SteamID));
+	}
+	else
+	{
+		// salted so that it isn't the same as someone's from before a restart, who may be muted
+		MD5Update(&ctx, (unsigned char *)g_raw_challenge_buf.salt, sizeof(g_raw_challenge_buf.salt));
+		MD5Update(&ctx, (unsigned char *)&host_client->userid, sizeof(host_client->userid));
+	}
 #else
 	MD5Update(&ctx, (unsigned char *)cdkey, sizeof(cdkey));
 #endif // REHLDS_FIXES
