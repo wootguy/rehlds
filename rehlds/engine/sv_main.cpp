@@ -1604,6 +1604,17 @@ void SV_New_f(void)
 		return;
 	}
 
+#ifdef REHLDS_FIXES
+	// Clients can start over as often as they like with "spawn" and a wrong spawn count, and the limits on string
+	// commands are only for active players. Each time the game is told that they connected, and they're sent
+	// everything again, so without a limit someone who never joins could freeze the server.
+	if (!g_NewConnectionBudget.Spend(host_client - g_psvs.clients, 1.0f, 0.5f, 5.0f))
+	{
+		SV_DropClient(host_client, FALSE, "Too many connection attempts");
+		return;
+	}
+#endif
+
 	ent = host_client->edict;
 
 	host_client->connected = TRUE;

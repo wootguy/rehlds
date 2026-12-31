@@ -42,6 +42,8 @@ CDlFileRateLimiter g_DlFileRateLimiter;
 
 CClientBudget g_ResourceListBudget;
 CClientBudget g_VoiceDataBudget;
+CClientBudget g_NewConnectionBudget;
+CAddressBudget g_ConnectBudget;
 
 CMoveCommandRateLimiter::CMoveCommandRateLimiter() {
 	Q_memset(m_AverageMoveCmdRate, 0, sizeof(m_AverageMoveCmdRate));
@@ -546,5 +548,6 @@ void Rehlds_Security_ClientConnected(unsigned int clientId) {
 	g_DlFileRateLimiter.ClientConnected(clientId);
 	g_ResourceListBudget.ClientConnected(clientId);
 	g_VoiceDataBudget.ClientConnected(clientId);
+	g_NewConnectionBudget.ClientConnected(clientId);
 #endif
 }

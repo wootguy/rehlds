@@ -77,6 +77,7 @@ private:
 
 extern CClientBudget g_ResourceListBudget;
 extern CClientBudget g_VoiceDataBudget;
+extern CClientBudget g_NewConnectionBudget;
 
 extern cvar_t sv_rehlds_voicerate;
 
