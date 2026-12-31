@@ -91,6 +91,7 @@ public:
 
 	void OnGSClientDenyHelper(client_t *cl, EDenyReason eDenyReason, const char *pchOptionalText);
 	client_t *ClientFindFromSteamID(class CSteamID &steamIDFind);
+	client_t *ClientFindForSteamDeny(class CSteamID &steamIDFind);
 
 	CSteam3Server();
 

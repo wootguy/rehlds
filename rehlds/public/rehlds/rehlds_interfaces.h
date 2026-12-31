@@ -235,6 +235,10 @@ public:
 	virtual bool IsSentNewResponse() = 0;
 	virtual void SetSentNewResponse(bool state) = 0;
 
+	// false = Steam hasn't confirmed that this client owns the Steam ID it gave (API 3.16 and later).
+	// Don't trust the ID with anything important until then. Always true when IDs aren't checked.
+	virtual bool IsSteamConfirmed() = 0;
+
 	// this must be the last virtual function in class
 #ifdef REHLDS_SELF
 	virtual client_t* GetClient() = 0;

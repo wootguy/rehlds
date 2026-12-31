@@ -2101,6 +2101,39 @@ int EXT_FUNC SV_CheckKeyInfo_internal(netadr_t *adr, char *protinfo, unsigned sh
 	return 1;
 }
 
+// Returns false if nothing has come from the client for a while, such as when its game has crashed
+bool SV_IsClientResponding(client_t *client)
+{
+	return realtime - client->netchan.last_received < 5.0;
+}
+
+// Returns true if a client's Steam ticket has the ID of someone who's already playing. Checked before
+// giving the ticket to Steam, which would replace their session with the new one. Tickets can be stolen
+// (every server someone joins gets one), so this can't be left until Steam answers.
+static bool SV_IsTicketIDInUse(const unsigned char *ticket, int len, client_t *reconnecting)
+{
+	// the ticket starts with a 4 byte length and an 8 byte token
+	const int idOffset = 12;
+	uint64 steamid;
+	if (len < idOffset + (int)sizeof(steamid))
+		return false; // Steam will refuse it
+
+	Q_memcpy(&steamid, ticket + idOffset, sizeof(steamid));
+
+	for (int i = 0; i < g_psvs.maxclients; i++)
+	{
+		client_t *cl = &g_psvs.clients[i];
+
+		if (cl == reconnecting || !cl->connected || cl->fakeclient || cl->network_userid.idtype != AUTH_IDTYPE_STEAM)
+			continue;
+
+		if (cl->network_userid.m_SteamID == steamid && g_GameClients[i]->IsSteamConfirmed() && SV_IsClientResponding(cl))
+			return true;
+	}
+
+	return false;
+}
+
 int SV_CheckForDuplicateSteamID(client_t *client)
 {
 	if (sv_lan.value != 0.0f)
@@ -2460,6 +2493,13 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 	if (!SV_FinishCertificateCheck(&adr, nAuthProtocol, szRawCertificate, userinfo))
 		return;
 
+	if (nAuthProtocol == 3 && sv_steam_auth.value == 1 && sv_lan.value == 0.0f
+		&& SV_IsTicketIDInUse(&net_message.data[msg_readcount], net_message.cursize - msg_readcount, reconnect ? client : nullptr))
+	{
+		SV_RejectConnection(&adr, "Your UserID is already in use on this server.\n");
+		return;
+	}
+
 	if (reconnect)
 	{
 #ifndef REHLDS_FIXES
@@ -2516,6 +2556,7 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 		
 		if (sv_steam_auth.value != 1) {
 			host_client->network_userid.idtype = AUTH_IDTYPE_STEAM;
+			g_GameClients[nClientSlot]->SetSteamAuthState(STEAM_AUTH_CONFIRMED); // nothing checks it
 
 			if (sv_steam_auth.value == 0) {
 				// generate a new ID per connection (xash sends an invalid ID)
@@ -2556,6 +2597,7 @@ void EXT_FUNC SV_ConnectClient_internal(void)
 			}
 			host_client->network_userid.idtype = AUTH_IDTYPE_STEAM;
 			host_client->network_userid.m_SteamID = 0;
+			g_GameClients[nClientSlot]->SetSteamAuthState(STEAM_AUTH_CONFIRMED); // LAN clients have no ID
 		}
 	}
 	else

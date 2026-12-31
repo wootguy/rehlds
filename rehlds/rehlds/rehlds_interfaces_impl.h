@@ -70,6 +70,15 @@ public:
 };
 
 
+// Whether Steam has confirmed the Steam ID in a client's ticket. The ID is known as soon as the client
+// connects, but until Steam answers, it could be someone else's.
+enum steam_auth_state_t
+{
+	STEAM_AUTH_PENDING,		// waiting for an answer
+	STEAM_AUTH_CONFIRMED,
+	STEAM_AUTH_REFUSED,		// about to be dropped
+};
+
 class CGameClient : public IGameClient
 {
 private:
@@ -90,6 +99,9 @@ private:
 	// in SV_ConnectClient_internal. 0 = not armed. See sv_reconnect_timeout.
 	double m_reconnectDeadline;
 #endif
+
+	steam_auth_state_t m_steamAuthState;
+	double m_ignoreSteamDenyTime;
 public:
 	CGameClient(int id, client_t* cl);
 
@@ -262,7 +274,16 @@ public:
 	virtual bool IsSentNewResponse();
 	virtual void SetSentNewResponse(bool state);
 
+	virtual bool IsSteamConfirmed();
+
 public:
+	steam_auth_state_t GetSteamAuthState() const { return m_steamAuthState; }
+	void SetSteamAuthState(steam_auth_state_t state) { m_steamAuthState = state; }
+
+	// Until this time (realtime), Steam refusing this client's ID is about someone else who used it
+	double GetIgnoreSteamDenyTime() const { return m_ignoreSteamDenyTime; }
+	void SetIgnoreSteamDenyTime(double time) { m_ignoreSteamDenyTime = time; }
+
 	bool GetSpawnedOnce() const { return m_bSpawnedOnce; }
 	void SetSpawnedOnce(bool spawned) { m_bSpawnedOnce = spawned; }
 #ifdef REHLDS_FIXES

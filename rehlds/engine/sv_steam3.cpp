@@ -89,15 +89,38 @@ void CSteam3Server::OnLogonFailure(SteamServerConnectFailure_t *pLogonFailure)
 	m_bLogOnResult = true;
 }
 
+// Finds who Steam is refusing. Returns NULL if it's someone who already left.
+client_t *CSteam3Server::ClientFindForSteamDeny(CSteamID &steamIDFind)
+{
+	client_t* cl = ClientFindFromSteamID(steamIDFind);
+	if (!cl)
+		return NULL;
+
+	CGameClient* gc = g_GameClients[cl - g_psvs.clients];
+	if (gc->IsSteamConfirmed() && realtime < gc->GetIgnoreSteamDenyTime())
+	{
+		// Someone else connected with this client's ID, and left before Steam refused them
+		gc->SetIgnoreSteamDenyTime(0);
+		Log_Printf("Ignored Steam refusing a client that used the ID of \"%s\"\n", cl->name);
+		return NULL;
+	}
+
+	return cl;
+}
+
 void CSteam3Server::OnGSClientDeny(GSClientDeny_t *pGSClientDeny)
 {
-	client_t* cl = CSteam3Server::ClientFindFromSteamID(pGSClientDeny->m_SteamID);
+	client_t* cl = ClientFindForSteamDeny(pGSClientDeny->m_SteamID);
 	if (cl)
 		OnGSClientDenyHelper(cl, pGSClientDeny->m_eDenyReason, pGSClientDeny->m_rgchOptionalText);
 }
 
 void CSteam3Server::OnGSClientDenyHelper(client_t *cl, EDenyReason eDenyReason, const char *pchOptionalText)
 {
+	CGameClient* gc = g_GameClients[cl - g_psvs.clients];
+	if (!gc->IsSteamConfirmed() && eDenyReason != k_EDenySteamValidationStalled) // stalled = still no answer
+		gc->SetSteamAuthState(STEAM_AUTH_REFUSED);
+
 	switch (eDenyReason)
 	{
 	case k_EDenyInvalidVersion:
@@ -172,8 +195,19 @@ void CSteam3Server::OnGSClientApprove(GSClientApprove_t *pGSClientSteam2Accept)
 	if (!cl)
 		return;
 
+	CGameClient* gc = g_GameClients[cl - g_psvs.clients];
+
+	// Steam says this is really them, so if they were already here with a connection that died (their game
+	// crashed), make room instead of telling them to wait for it to time out
+	int duplicate = SV_CheckForDuplicateSteamID(cl);
+	if (duplicate != -1 && !SV_IsClientResponding(&g_psvs.clients[duplicate]))
+	{
+		SV_DropClient(&g_psvs.clients[duplicate], 0, "Connected again\n");
+	}
+
 	if (SV_FilterUser(&cl->network_userid))
 	{
+		gc->SetSteamAuthState(STEAM_AUTH_REFUSED);
 		char msg[256];
 		Q_sprintf(msg, "You have been banned from this server\n");
 		SV_RejectConnection(&cl->netchan.remote_address, msg);
@@ -181,6 +215,7 @@ void CSteam3Server::OnGSClientApprove(GSClientApprove_t *pGSClientSteam2Accept)
 	}
 	else if (SV_CheckForDuplicateSteamID(cl) != -1)
 	{
+		gc->SetSteamAuthState(STEAM_AUTH_REFUSED);
 		char msg[256];
 		Q_sprintf(msg, "Your UserID is already in use on this server.\n");
 		SV_RejectConnection(&cl->netchan.remote_address, msg);
@@ -188,6 +223,8 @@ void CSteam3Server::OnGSClientApprove(GSClientApprove_t *pGSClientSteam2Accept)
 	}
 	else
 	{
+		gc->SetSteamAuthState(STEAM_AUTH_CONFIRMED);
+
 		char msg[512];
 		Q_snprintf(msg, ARRAYSIZE(msg), "\"%s<%i><%s><>\" STEAM USERID validated\n", cl->name, cl->userid, SV_GetClientIDString(cl));
 #ifdef REHLDS_CHECKS
@@ -200,13 +237,17 @@ void CSteam3Server::OnGSClientApprove(GSClientApprove_t *pGSClientSteam2Accept)
 
 void CSteam3Server::OnGSClientKick(GSClientKick_t *pGSClientKick)
 {
-	client_t* cl = CSteam3Server::ClientFindFromSteamID(pGSClientKick->m_SteamID);
+	client_t* cl = ClientFindForSteamDeny(pGSClientKick->m_SteamID);
 	if (cl)
 		CSteam3Server::OnGSClientDenyHelper(cl, pGSClientKick->m_eDenyReason, 0);
 }
 
+// Steam only gives an ID when it answers. If two clients have it, this returns the one that's waiting for
+// an answer. It used to return the first, so connecting with a stolen ticket got the ID's owner dropped.
 client_t *CSteam3Server::ClientFindFromSteamID(CSteamID &steamIDFind)
 {
+	client_t* found = NULL;
+
 	for (int i = 0; i < g_psvs.maxclients; i++)
 	{
 		auto cl = &g_psvs.clients[i];
@@ -217,10 +258,16 @@ client_t *CSteam3Server::ClientFindFromSteamID(CSteamID &steamIDFind)
 			continue;
 
 		if (steamIDFind == cl->network_userid.m_SteamID)
-			return cl;
+		{
+			if (g_GameClients[i]->GetSteamAuthState() == STEAM_AUTH_PENDING)
+				return cl;
+
+			if (!found)
+				found = cl;
+		}
 	}
 
-	return NULL;
+	return found;
 }
 
 CSteam3Server::CSteam3Server() :
@@ -353,6 +400,8 @@ bool CSteam3Server::NotifyClientConnect(client_t *client, const void *pvSteam2Ke
 		return false;
 
 	client->network_userid.idtype = AUTH_IDTYPE_STEAM;
+	g_GameClients[client - g_psvs.clients]->SetSteamAuthState(STEAM_AUTH_PENDING);
+	g_GameClients[client - g_psvs.clients]->SetIgnoreSteamDenyTime(0);
 
 	bRet = CRehldsPlatformHolder::get()->SteamGameServer()->SendUserConnectAndAuthenticate(htonl(client->network_userid.clientip), pvSteam2Key, ucbSteam2Key, &steamIDClient);
 	client->network_userid.m_SteamID = steamIDClient.ConvertToUint64();
@@ -375,6 +424,15 @@ void CSteam3Server::NotifyClientDisconnect(client_t *cl)
 {
 	if (!cl || !m_bLoggedOn)
 		return;
+
+	// Ending the session would also end it for another client with the same ID
+	int duplicate = cl->network_userid.idtype == AUTH_IDTYPE_STEAM ? SV_CheckForDuplicateSteamID(cl) : -1;
+	if (duplicate != -1)
+	{
+		if (g_GameClients[cl - g_psvs.clients]->GetSteamAuthState() == STEAM_AUTH_PENDING)
+			g_GameClients[duplicate]->SetIgnoreSteamDenyTime(realtime + 30.0); // the answer is still coming
+		return;
+	}
 
 	if (cl->network_userid.idtype == AUTH_IDTYPE_STEAM || cl->network_userid.idtype == AUTH_IDTYPE_LOCAL)
 	{
