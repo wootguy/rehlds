@@ -37,6 +37,8 @@ CStringCommandsRateLimiter g_StringCommandsRateLimiter;
 CUserCmdTimeLimiter g_UserCmdTimeLimiter;
 CDlFileRateLimiter g_DlFileRateLimiter;
 
+CClientBudget g_ResourceListBudget;
+
 CMoveCommandRateLimiter::CMoveCommandRateLimiter() {
 	Q_memset(m_AverageMoveCmdRate, 0, sizeof(m_AverageMoveCmdRate));
 	Q_memset(m_CurrentMoveCmds, 0, sizeof(m_CurrentMoveCmds));
@@ -267,6 +269,33 @@ void CDlFileRateLimiter::CheckEmptyStrikes(unsigned int clientId) {
 	}
 
 	m_EmptyStrikes[clientId] = 0;
+}
+
+CClientBudget::CClientBudget() {
+	Q_memset(m_Spent, 0, sizeof(m_Spent));
+	Q_memset(m_LastSpendTime, 0, sizeof(m_LastSpendTime));
+}
+
+void CClientBudget::ClientConnected(unsigned int clientId) {
+	m_Spent[clientId] = 0.0f;
+	m_LastSpendTime[clientId] = realtime;
+}
+
+bool CClientBudget::Spend(unsigned int clientId, float amount, float perSecond, float maxSaved) {
+	if (realtime > m_LastSpendTime[clientId]) {
+		m_Spent[clientId] -= (float)((realtime - m_LastSpendTime[clientId]) * perSecond);
+		if (m_Spent[clientId] < 0.0f) {
+			m_Spent[clientId] = 0.0f;
+		}
+	}
+	m_LastSpendTime[clientId] = realtime;
+
+	if (m_Spent[clientId] + amount > maxSaved) {
+		return false;
+	}
+
+	m_Spent[clientId] += amount;
+	return true;
 }
 
 CUserCmdTimeLimiter::CUserCmdTimeLimiter()
@@ -510,5 +539,6 @@ void Rehlds_Security_ClientConnected(unsigned int clientId) {
 	g_StringCommandsRateLimiter.ClientConnected(clientId);
 	g_UserCmdTimeLimiter.ClientConnected(clientId);
 	g_DlFileRateLimiter.ClientConnected(clientId);
+	g_ResourceListBudget.ClientConnected(clientId);
 #endif
 }

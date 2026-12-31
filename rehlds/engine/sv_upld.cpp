@@ -392,6 +392,25 @@ void SV_ParseResourceList(client_t *pSenderClient)
 	total = MSG_ReadShort();
 
 #ifdef REHLDS_FIXES
+	// Clients only send this once after each level change. Each time, their spray is looked up on disk and
+	// announced to every player in a reliable message, so by repeating it they could overflow and drop players
+	// with a slow connection.
+	if (total <= 1 && !g_ResourceListBudget.Spend(pSenderClient - g_psvs.clients, 1.0f, 0.1f, 5.0f))
+	{
+		if (total == 1)
+		{
+			unsigned char hash[16];
+			MSG_ReadString();
+			MSG_ReadByte();
+			MSG_ReadShort();
+			MSG_ReadLong();
+			if (MSG_ReadByte() & RES_CUSTOM)
+				MSG_ReadBuf(sizeof(hash), hash);
+		}
+		Con_DPrintf("Ignored a resource list from %s, who sent too many\n", pSenderClient->name);
+		return;
+	}
+
 	SV_ClearResourceLists(host_client);
 #else // REHLDS_FIXES
 	SV_ClearResourceList(&host_client->resourcesneeded);

@@ -62,6 +62,21 @@ private:
 
 extern CDlFileRateLimiter g_DlFileRateLimiter;
 
+// Limits how much of something each client can send. Unused amounts are saved up, to allow bursts.
+class CClientBudget {
+public:
+	CClientBudget();
+	// Returns false if the client sent too much, and what they sent should be ignored
+	bool Spend(unsigned int clientId, float amount, float perSecond, float maxSaved);
+	void ClientConnected(unsigned int clientId);
+
+private:
+	float m_Spent[MAX_CLIENTS];
+	double m_LastSpendTime[MAX_CLIENTS];
+};
+
+extern CClientBudget g_ResourceListBudget;
+
 class CUserCmdTimeLimiter {
 public:
 	CUserCmdTimeLimiter();
